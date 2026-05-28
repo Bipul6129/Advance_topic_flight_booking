@@ -1,0 +1,144 @@
+@startuml Flight Booking - Activity Diagram
+
+skinparam backgroundColor #FEFEFE
+skinparam activity {
+    BackgroundColor LightBlue
+    BorderColor Black
+    ArrowColor Black
+}
+
+skinparam diamond {
+    BackgroundColor LightYellow
+    BorderColor Black
+}
+
+start
+
+:Passenger opens
+Flight Booking System;
+
+:View Flight Capacity;
+
+if (Flight 70%+ full?) then (yes)
+  :Display discount message
+Extra-Legroom 50% off;
+else (no)
+endif
+
+:Select Booking Type;
+
+if (Solo or Group?) then (solo)
+  :Enter Passenger Age;
+
+  if (Age >= 60?) then (yes - senior)
+    :Mark as Senior;
+    :Bypass gap constraints
+    (priority access);
+    :Seat type restrictions:
+    Economy, Extra-Legroom,
+    No-Children only;
+  else (no)
+  endif
+
+  :Select Seat Preference
+  (optional);
+
+  if (Manual or Auto?) then (manual)
+    :Click specific seat
+    on grid;
+
+    if (Seat available?) then (yes)
+    else (no)
+      :Show error
+      "Seat unavailable";
+      stop
+    endif
+
+  else (auto)
+    :Run Scoring Algorithm;
+    note right
+      Window: +10 pts
+      Aisle: +8 pts
+      Middle: +2 pts
+      Gap penalty: -3 pts
+    end note
+
+    :Find best available seat;
+  endif
+
+  if (Would booking create
+  single gap?) then (yes)
+    :Skip seat, find alternative;
+  else (no)
+  endif
+
+  :Book Seat;
+  :Update Flight Capacity;
+  :Show confirmation message
+  with seat details & price;
+
+else (group)
+  :Enter Group Size
+  (2-7 passengers);
+
+  :Enter Group Lead Age;
+
+  if (Has Senior in group?) then (yes)
+    :Apply Senior permissions;
+    :Bypass gap constraints;
+  else (no)
+  endif
+
+  if (Group size > 6?) then (yes)
+    :Enable split across rows;
+  else (no)
+    :Require consecutive seats;
+  endif
+
+  if (Group size <= 3?) then (yes)
+    :Enforce same side rule
+    (ABC or DEF only);
+  else (no)
+    :Allow span across aisle
+    (e.g., C-D-E-F);
+  endif
+
+  :Select Seat Type Preference
+  (optional);
+
+  :Find consecutive seats
+  in same row;
+
+  if (Enough consecutive
+  seats found?) then (yes)
+    :Book all group seats;
+  else (no)
+    if (Allow split?) then (yes)
+      :Find seats across
+      multiple rows;
+      if (Enough seats?) then (yes)
+        :Book split group;
+      else (no)
+        :Show error
+        "Not enough seats";
+        stop
+      endif
+    else (no)
+      :Show error
+      "Cannot seat group together";
+      stop
+    endif
+  endif
+
+  :Update Flight Capacity
+  for all booked seats;
+  :Show confirmation with
+  seat list & total price;
+endif
+
+:Validate No Single Gaps
+(constraint check);
+
+stop
+
+@enduml

@@ -1,0 +1,137 @@
+@startuml Solo Seat Booking - Sequence Diagram
+
+skinparam backgroundColor #FEFEFE
+skinparam sequence {
+    ArrowColor Black
+    ActorBackgroundColor LightBlue
+    ActorBorderColor Black
+    ParticipantBackgroundColor LightYellow
+    ParticipantBorderColor Black
+    BoxBackgroundColor WhiteSmoke
+}
+
+skinparam note {
+    BackgroundColor LightGreen
+    BorderColor Black
+}
+
+title Solo Seat Booking - Normal Passenger
+
+actor "Passenger" as User
+participant "UI \n(FlightGrid)" as UI
+participant "SeatingEngine" as Engine
+participant "Flight\n(Seats Data)" as Flight
+participant "Seat" as Seat
+
+== Passenger Initiates Booking ==
+
+User -> UI: Open Flight Booking System
+activate UI
+
+UI -> Flight: getCapacity()
+Flight --> UI: Return total seats, booked count
+UI -> Flight: isSeventyPercentFull()
+Flight --> UI: Return boolean
+
+alt Flight 70%+ Full
+    UI --> User: Display "70%+ Full - Extra-Legroom 50% off"
+end
+
+UI --> User: Show Flight Grid
+
+User -> UI: Select "Book Solo"
+User -> UI: Enter Age: 30
+
+== Normal Passenger (Age < 60) ==
+
+UI -> Engine: assignSeatRespectingGaps(passenger, isVIP=false)
+activate Engine
+
+Engine -> Flight: getAvailableSeats()
+activate Flight
+Flight --> Engine: Return available[]
+deactivate Flight
+
+note right of Engine
+  Normal passenger:
+  - Must respect gap constraints
+  - Standard seat scoring applies
+end note
+
+== Scoring Algorithm ==
+
+loop For each available seat
+    Engine -> Engine: calculateGapAwareScore(seat)
+
+    alt Window Seat
+        Engine -> Engine: score += 10
+    else Aisle Seat
+        Engine -> Engine: score += 8
+    else Middle Seat
+        Engine -> Engine: score += 2
+    end
+
+    alt Seat type = Business
+        Engine -> Engine: score += 5
+    else Seat type = Extra-Legroom
+        Engine -> Engine: score += 3
+    end
+
+    == Gap Prevention Check ==
+
+    Engine -> Seat: getRowIndex(), getColumnIndex()
+    Seat --> Engine: Return position
+
+    Engine -> Flight: Check adjacent seats status
+    Flight --> Engine: Return neighbor status
+
+    alt Would create single gap
+        Engine -> Engine: score -= 3 (penalty)
+    end
+end
+
+Engine -> Engine: Sort seats by score (descending)
+
+== Seat Selection ==
+
+Engine -> Engine: Select highest scored seat
+
+note right of Engine
+  Normal passenger rules:
+  - Cannot bypass gap constraint
+  - If best seat creates gap,
+    skip to next best option
+end note
+
+Engine -> Seat: book()
+activate Seat
+Seat -> Seat: status = BOOKED
+Seat --> Engine: Booking confirmed
+deactivate Seat
+
+Engine --> UI: Return booked seat
+
+== Update UI ==
+
+UI -> Flight: getCapacity()
+Flight --> UI: Updated capacity
+
+UI --> User: Display confirmation
+note right
+  "Booked seat 4A (ECONOMY) - $100
+  (window seat selected)"
+end note
+
+UI -> Engine: validateNoSingleGaps()
+Engine --> UI: Return boolean
+
+alt Single gaps detected
+    UI --> User: Show warning "⚠️ Single gaps detected"
+else No gaps
+    UI --> User: Show "✅ No single gaps"
+end
+
+deactivate Engine
+deactivate UI
+
+@enduml

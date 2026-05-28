@@ -1,0 +1,52 @@
+.seat {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #333;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: bold;
+  border-radius: 3px;
+}
+
+.seat:hover {
+  opacity: 0.8;
+}
+
+.seat.business {
+  background-color: #1e3a5f;
+  color: white;
+}
+
+.seat.economy {
+  background-color: #87ceeb;
+  color: #333;
+}
+
+.seat.extra-legroom {
+  background-color: #9370db;
+  color: white;
+}
+
+.seat.no-children {
+  background-color: #dda0dd;
+  color: #333;
+}
+
+.seat.broken {
+  background-color: #dc143c;
+  color: white;
+  cursor: not-allowed;
+}
+
+.seat.booked {
+  background-color: #666;
+  color: white;
+  cursor: not-allowed;
+}
+
+.seat.selected {
+  border: 2px solid #ffd700;
+}

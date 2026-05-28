@@ -1,0 +1,172 @@
+@startuml Admin Override Booking - Sequence Diagram
+
+skinparam backgroundColor #FEFEFE
+skinparam sequence {
+    ArrowColor Black
+    ActorBackgroundColor LightCoral
+    ActorBorderColor Black
+    ParticipantBackgroundColor LightYellow
+    ParticipantBorderColor Black
+}
+
+skinparam note {
+    BackgroundColor LightCoral
+    BorderColor Black
+}
+
+title Admin Override - Manual Seat Booking
+
+actor "Admin" as Admin #Pink
+participant "UI \n(FlightGrid)" as UI
+participant "SeatingEngine" as Engine
+participant "Flight\n(Seats Data)" as Flight
+participant "Seat" as Seat
+
+== Admin Activates Override Mode ==
+
+Admin -> UI: Open Flight Booking System
+activate UI
+
+UI --> Admin: Show Flight Grid
+note right
+  Grid shows:
+  - Green: Available
+  - Red: Booked
+  - Gray: Broken
+end note
+
+Admin -> UI: Enable "ADMIN OVERRIDE" toggle
+UI --> Admin: Display Admin Mode UI
+note right
+  "Admin Mode Active:
+  - Click to select seats
+  - Can book broken seats
+  - Bypasses all constraints"
+end note
+
+== Admin Selects Specific Seats ==
+
+Admin -> UI: Set Group Size: 3
+note right
+  Normal group would need
+  3 consecutive seats
+  Admin: Any 3 seats allowed
+end note
+
+Admin -> UI: Click on seat 2A (AVAILABLE)
+UI -> UI: Mark 2A as selected
+UI --> Admin: Show "Selected: 1 seat"
+
+Admin -> UI: Click on seat 4C (AVAILABLE)
+UI -> UI: Mark 4C as selected
+UI --> Admin: Show "Selected: 2 seats"
+
+Admin -> UI: Click on seat 8B (BROKEN)
+UI -> UI: Mark 8B as selected (highlight)
+UI --> Admin: Show "Selected: 3 seats"
+note right
+  Admin can select
+  BROKEN seats!
+end note
+
+== Admin Override Booking ==
+
+Admin -> UI: Click "Book Group of 3"
+
+UI -> UI: Validate selection count
+alt Selected count != Group size
+    UI --> Admin: Error: "Selected X seats but need 3"
+    UI --> Admin: Please select exactly 3 seats
+else Count matches
+    UI -> Engine: adminBookGroupAny(3, selectedSeats)
+end
+activate Engine
+
+note right of Engine
+  **Admin Override Logic:**
+  - Ignores broken status
+  - Ignores gap constraints
+  - Ignores consecutive rules
+  - Fixes broken seats automatically
+end note
+
+== Process Each Selected Seat ==
+
+loop For each selected seat
+    Engine -> Seat: Get seat status
+    Seat --> Engine: Return status
+
+    alt Seat status == BROKEN
+        Engine -> Seat: Set status = AVAILABLE
+        Seat -> Seat: Fix seat
+        Seat --> Engine: Now available
+
+        note right of Engine
+          Admin privilege:
+          Fixes broken seats
+          automatically!
+        end note
+    end
+
+    Engine -> Seat: book()
+    Seat -> Seat: status = BOOKED
+    Seat --> Engine: Booking confirmed
+end
+
+Engine --> UI: Return 3 booked seats
+
+== Update UI with Override Confirmation ==
+
+UI -> Flight: Update capacity for 3 seats
+Flight --> UI: Updated counts
+
+UI --> Admin: Display Admin Confirmation
+note right
+  **ADMIN OVERRIDE CONFIRMATION:**
+  "Booked 3 seats:
+  2A (ECONOMY) - $100
+  4C (ECONOMY) - $100
+  8B (ECONOMY) - $100 ✓ FIXED
+
+  Total: $300
+  **1 broken seat was fixed**
+  (Normal rules were bypassed)"
+end note
+
+== Validation Check ==
+
+UI -> Engine: validateNoSingleGaps()
+Engine --> UI: Return boolean
+
+alt Single gaps created by admin
+    UI --> Admin: Show warning
+    note right
+      "⚠️ Single gaps detected
+      Admin override created
+      fragmented seating"
+    end note
+else No issues
+    UI --> Admin: Show "✅ Valid"
+end
+
+== Comparison with Normal Booking ==
+
+note right of Admin
+  **Why Normal Booking Would Fail:**
+
+  Seat 2A: OK ✓
+  Seat 4C: Not adjacent to 2A ✗
+      → Causes split across rows
+  Seat 8B: BROKEN status ✗
+      → Unavailable to passengers
+
+  **Admin Override:**
+  - Ignores adjacency rules ✓
+  - Fixes broken seats ✓
+  - No consecutive required ✓
+end note
+
+deactivate Engine
+deactivate UI
+
+@enduml

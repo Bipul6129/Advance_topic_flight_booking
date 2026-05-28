@@ -1,0 +1,265 @@
+@startuml Domain Model - Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor LightBlue
+    BorderColor Black
+}
+
+skinparam interface {
+    BackgroundColor LightGreen
+    BorderColor Black
+}
+
+skinparam enum {
+    BackgroundColor LightYellow
+    BorderColor Black
+}
+
+title Flight Booking System - Domain Model
+
+' ============================================
+' ENUMS / CONSTANTS
+' ============================================
+class SeatType <<enumeration>> {
+    + BUSINESS
+    + ECONOMY
+    + EXTRA_LEGROOM
+    + NO_CHILDREN
+}
+
+class SeatStatus <<enumeration>> {
+    + AVAILABLE
+    + BOOKED
+    + BROKEN
+}
+
+class PassengerType <<enumeration>> {
+    + SOLO
+    + GROUP_LEAD
+    + GROUP_MEMBER
+}
+
+' ============================================
+' INTERFACES
+' ============================================
+interface Seat {
+    + row: number
+    + column: string
+    + type: SeatType
+    + status: SeatStatus
+    + price: number
+    + discountApplied: boolean
+    + book(): void
+    + release(): void
+    + applyDiscount(): void
+    + isAdjacentTo(other: Seat): boolean
+}
+
+interface Passenger {
+    + id: string
+    + name: string
+    + age: number
+    + isSenior: boolean
+    + type: PassengerType
+    + canSitIn(seatType: SeatType): boolean
+}
+
+interface Booking {
+    + bookingId: string
+    + passengers: Passenger[]
+    + seats: Seat[]
+    + isAdminOverride: boolean
+    + createdAt: Date
+    + confirm(): void
+    + cancel(): void
+    + getTotalPrice(): number
+}
+
+interface Flight {
+    + flightId: string
+    + seats: Seat[][]
+    + brokenSeats: Seat[]
+    + bookingThreshold: number
+    + getCapacity(): number
+    + isSeventyPercentFull(): boolean
+    + generateBrokenSeats(): void
+}
+
+interface SeatingPreferences {
+    + preferWindow: boolean
+    + preferAisle: boolean
+    + avoidMiddle: boolean
+}
+
+' ============================================
+' CONCRETE CLASSES
+' ============================================
+
+class SeatImpl implements Seat {
+    - _row: number
+    - _column: string
+    - _type: SeatType
+    - _status: SeatStatus
+    - _price: number
+    - discountApplied: boolean
+    + constructor(row, column, type, price)
+    + row: number {get}
+    + column: string {get}
+    + type: SeatType {get}
+    + status: SeatStatus {get/set}
+    + price: number {get}
+    + book(): void
+    + release(): void
+    + applyDiscount(): void
+    + isAdjacentTo(other: SeatImpl): boolean
+    + isAdjacentForGroup(other: SeatImpl): boolean
+    + isWindow(): boolean
+    + isAisle(): boolean
+    + isMiddle(): boolean
+    + getColumnIndex(): number
+}
+
+class FlightImpl implements Flight {
+    + flightId: string
+    + seats: SeatImpl[][]
+    + brokenSeats: SeatImpl[]
+    - BOOKING_THRESHOLD: number = 0.7
+    + constructor(flightId)
+    + getCapacity(): number
+    + getAvailableSeats(): SeatImpl[]
+    + isSeventyPercentFull(): boolean
+    + generateBrokenSeats(): void
+}
+
+class SeatingEngine {
+    - flight: FlightImpl
+    + constructor(flight: FlightImpl)
+    + assignSeat(passenger, preferences): SeatImpl
+    + assignGroup(passengers): SeatImpl[]
+    + assignGroupWithSplit(passengers, seatType): SeatImpl[]
+    + assignGroupWithPreference(passengers, seatType): SeatImpl[]
+    + assignSeatRespectingGaps(passenger, isVIP, seatType): SeatImpl
+    - calculateSeatScore(seat, preferences): number
+    - calculateGapAwareScore(seat): number
+    - findConsecutiveSeats(count): SeatImpl[]
+    - findConsecutiveSeatsWithPreference(count, seatType): SeatImpl[]
+    + findBestSeats(count): SeatImpl[]
+    + validateNoSingleGaps(): boolean
+    + adminBookAnySeat(seatType): SeatImpl
+    + adminBookGroupAny(groupSize, seatType): SeatImpl[]
+}
+
+class PassengerImpl implements Passenger {
+    + id: string
+    + name: string
+    + age: number
+    + isSenior: boolean
+    + type: PassengerType
+    + canSitIn(seatType: SeatType): boolean
+}
+
+class BookingImpl implements Booking {
+    + bookingId: string
+    + passengers: Passenger[]
+    + seats: Seat[]
+    + isAdminOverride: boolean
+    + createdAt: Date
+    + confirm(): void
+    + cancel(): void
+    + getTotalPrice(): number
+}
+
+' ============================================
+' UI / COMPONENT CLASSES
+' ============================================
+
+class FlightGrid {
+    - flight: FlightImpl
+    - engine: SeatingEngine
+    - selectedSeats: SeatImpl[]
+    - groupSize: number
+    - isVIP: boolean
+    - isAdminOverride: boolean
+    + handleBookSolo(): void
+    + handleBookGroup(): void
+    + handleReset(): void
+    + handleSeatClick(seat): void
+    + getCapacityInfo(): object
+}
+
+class SeatComponent {
+    - seat: SeatImpl
+    - isSelected: boolean
+    + onClick(): void
+    + render(): JSX
+}
+
+' ============================================
+' RELATIONSHIPS
+' ============================================
+
+' Composition: Flight owns Seats
+FlightImpl "1" *-- "many" SeatImpl : contains >
+
+' Association: SeatingEngine uses Flight
+SeatingEngine ..> FlightImpl : uses >
+SeatingEngine ..> SeatImpl : books >
+SeatingEngine ..> Passenger : reads >
+
+' Association: UI uses Engine
+FlightGrid "1" --> "1" SeatingEngine : has >
+FlightGrid "1" --> "1" FlightImpl : displays >
+FlightGrid ..> SeatImpl : selects >
+
+' Component relationship
+FlightGrid "1" *-- "many" SeatComponent : renders >
+SeatComponent ..> SeatImpl : displays >
+
+' Booking relationships
+BookingImpl "1" o-- "many" Passenger : has >
+BookingImpl "1" o-- "many" Seat : books >
+
+' SeatingPreferences used by
+SeatingEngine ..> SeatingPreferences : uses >
+
+' Notes for key relationships
+note right of SeatingEngine
+  **Core Algorithm Class:**
+  - Assigns seats based on scoring
+  - Enforces gap constraints
+  - Handles group cohesion
+  - Admin override capabilities
+end note
+
+note right of FlightImpl
+  **Flight Configuration:**
+  - 10 rows × 6 columns
+  - Business: Rows 1-2
+  - Economy: Rows 3-6
+  - Extra-Legroom: Rows 7-8
+  - No-Children: Rows 9-10
+end note
+
+note bottom of SeatImpl
+  **Seat Layout (ABC - DEF):**
+  - Window: A, F
+  - Middle: B, E
+  - Aisle: C, D
+  - Aisle between C and D
+end note
+
+' Inheritance legends
+legend right
+  |= Type |= Meaning |
+  | <interface> | Interface |
+  | <class> | Concrete Class |
+  | <<enumeration>> | Enum/Const |
+  | --|> | Implements |
+  | --> | Association |
+  | *-- | Composition |
+  | o-- | Aggregation |
+  | ..> | Dependency |
+endlegend
+
+@enduml

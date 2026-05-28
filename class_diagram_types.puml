@@ -1,0 +1,286 @@
+@startuml Type System & Enums - Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam class {
+    BackgroundColor LightBlue
+    BorderColor Black
+}
+
+skinparam interface {
+    BackgroundColor LightGreen
+    BorderColor Black
+}
+
+skinparam enum {
+    BackgroundColor LightYellow
+    BorderColor Black
+}
+
+skinparam stereotypeCBackgroundColor LightCoral
+
+title Flight Booking System - Type System & Enums
+
+' ============================================
+' CONST OBJECTS AS ENUMS (erasableSyntaxOnly)
+' ============================================
+
+class "SeatType (const)" as SeatTypeConst <<const>> {
+    + BUSINESS: "BUSINESS"
+    + ECONOMY: "ECONOMY"
+    + EXTRA_LEGROOM: "EXTRA_LEGROOM"
+    + NO_CHILDREN: "NO_CHILDREN"
+}
+
+class "SeatStatus (const)" as SeatStatusConst <<const>> {
+    + AVAILABLE: "AVAILABLE"
+    + BOOKED: "BOOKED"
+    + BROKEN: "BROKEN"
+}
+
+class "PassengerType (const)" as PassengerTypeConst <<const>> {
+    + SOLO: "SOLO"
+    + GROUP_LEAD: "GROUP_LEAD"
+    + GROUP_MEMBER: "GROUP_MEMBER"
+}
+
+note right of SeatTypeConst
+  **TypeScript Const Assertion:**
+  `as const` makes values readonly
+  and enables literal type inference
+end note
+
+' ============================================
+' TYPE ALIASES (Derived from const objects)
+' ============================================
+
+class "SeatType (type)" as SeatTypeAlias <<type>> {
+  typeof SeatType[keyof typeof SeatType]
+}
+
+class "SeatStatus (type)" as SeatStatusAlias <<type>> {
+  typeof SeatStatus[keyof typeof SeatStatus]
+}
+
+class "PassengerType (type)" as PassengerTypeAlias <<type>> {
+  typeof PassengerType[keyof typeof PassengerType]
+}
+
+' Relationship: const defines type
+SeatTypeConst ..> SeatTypeAlias : defines >
+SeatStatusConst ..> SeatStatusAlias : defines >
+PassengerTypeConst ..> PassengerTypeAlias : defines >
+
+note bottom of SeatTypeAlias
+  **Type Alias Pattern:**
+  Extracts union type from const:
+  "BUSINESS" | "ECONOMY" |
+  "EXTRA_LEGROOM" | "NO_CHILDREN"
+end note
+
+' ============================================
+' CORE INTERFACES
+' ============================================
+
+interface Seat {
+    + row: number
+    + column: string
+    + type: SeatType
+    + status: SeatStatus
+    + price: number
+    + discountApplied: boolean
+    --
+    + book(): void
+    + release(): void
+    + applyDiscount(): void
+    + isAdjacentTo(other: Seat): boolean
+}
+
+interface Passenger {
+    + id: string
+    + name: string
+    + age: number
+    + isSenior: boolean
+    + type: PassengerType
+    --
+    + canSitIn(seatType: SeatType): boolean
+}
+
+interface Booking {
+    + bookingId: string
+    + passengers: Passenger[]
+    + seats: Seat[]
+    + isAdminOverride: boolean
+    + createdAt: Date
+    --
+    + confirm(): void
+    + cancel(): void
+    + getTotalPrice(): number
+}
+
+interface Flight {
+    + flightId: string
+    + seats: Seat[][]
+    + brokenSeats: Seat[]
+    + bookingThreshold: number
+    --
+    + getCapacity(): number
+    + isSeventyPercentFull(): boolean
+    + generateBrokenSeats(): void
+}
+
+interface SeatingPreferences {
+    + preferWindow?: boolean
+    + preferAisle?: boolean
+    + avoidMiddle?: boolean
+}
+
+' ============================================
+' INTERFACE RELATIONSHIPS
+' ============================================
+
+' Seat uses enum types
+Seat ..> SeatTypeAlias : uses >
+Seat ..> SeatStatusAlias : uses >
+
+' Passenger uses enum types
+Passenger ..> PassengerTypeAlias : uses >
+Passenger ..> SeatTypeAlias : uses >
+
+' Flight aggregates Seats
+Flight "1" o-- "many" Seat : contains >
+
+' Booking aggregates both
+Booking "1" o-- "1..*" Passenger : books for >
+Booking "1" o-- "1..*" Seat : reserves >
+
+' SeatingPreferences used by algorithms
+SeatingPreferences ..> Seat : configures selection >
+
+' ============================================
+' TYPE CONSTRAINTS & RULES
+' ============================================
+
+class "Age Constraints" as AgeRules <<constraint>> {
+  + SENIOR_AGE: number = 60
+  + isSenior(age): age >= 60
+  --
+  Senior Benefits:
+  - Bypass gap constraints
+  - Auto: Any seat type
+  - Manual: ECONOMY/EXTRA_LEGROOM/NO_CHILDREN only
+}
+
+class "Group Constraints" as GroupRules <<constraint>> {
+  + MIN_GROUP_SIZE: number = 2
+  + MAX_GROUP_SIZE: number = 7
+  --
+  Group 2-3:
+  - Same side only (ABC or DEF)
+  - Cannot span aisle
+  --
+  Group 4-6:
+  - Can span aisle (B-C-D-E)
+  - Must be in same row
+  --
+  Group >6:
+  - Must allow split
+  - Can be across rows
+}
+
+class "Gap Prevention Rules" as GapRules <<constraint>> {
+  + PENALTY_SINGLE_GAP: number = -3
+  --
+  Rule: Bookings that create
+  isolated single seats get
+  score penalty
+  --
+  VIP/Senior: Can bypass
+  Admin Override: Ignores rule
+}
+
+class "Scoring Weights" as Scoring <<constraint>> {
+  + WINDOW: number = 10
+  + AISLE: number = 8
+  + MIDDLE: number = 2
+  + BUSINESS_BONUS: number = 5
+  + EXTRA_LEGROOM_BONUS: number = 3
+  + GAP_PENALTY: number = -3
+}
+
+' Relationships
+Passenger ..> AgeRules : validated by >
+Booking ..> GroupRules : validated by >
+Seat ..> GapRules : constrained by >
+SeatingPreferences ..> Scoring : configures >
+
+note right of GroupRules
+  **Aisle Constraint Logic:**
+  - Groups ≤3: enforceAisleConstraint = true
+  - Groups >3: enforceAisleConstraint = false
+  --
+  Same side = ABC only or DEF only
+  Span aisle = B-C-D-E allowed
+end note
+
+note right of GapRules
+  **Gap Prevention Algorithm:**
+  Prevents: BOOKED - AVAILABLE - BOOKED
+  This leaves middle seat unsellable
+  Score penalty discourages this
+end note
+
+' ============================================
+' TYPE HIERARCHY
+' ============================================
+
+package "Type Hierarchy" {
+    interface "BaseEntity" as Base <<abstract>> {
+      + id: string
+    }
+
+    Seat --|> Base : extends >
+    Passenger --|> Base : extends >
+    Booking --|> Base : extends >
+    Flight --|> Base : extends >
+}
+
+' ============================================
+' PRIMITIVE TYPE USAGE
+' ============================================
+
+class "Primitive Types" <<primitive>> {
+  number:
+  - row, age, price, score
+  - MIN_GROUP_SIZE, MAX_GROUP_SIZE
+  --
+  string:
+  - column ("A"-"F")
+  - flightId, name, bookingId
+  --
+  boolean:
+  - isSenior, isAdminOverride
+  - preferWindow, preferAisle
+  - discountApplied
+  --
+  Date:
+  - createdAt
+  --
+  Array<T>:
+  - Seat[][], Passenger[], Seat[]
+}
+
+' Legend
+legend right
+  |= Symbol |= Meaning |
+  | «const» | Const Object |
+  | «type» | Type Alias |
+  | «interface» | Interface |
+  | «constraint» | Business Rule |
+  | «primitive» | Primitive Types |
+  | *-- | Composition |
+  | o-- | Aggregation |
+  | --|> | Inheritance |
+  | ..> | Dependency |
+endlegend
+
+@enduml

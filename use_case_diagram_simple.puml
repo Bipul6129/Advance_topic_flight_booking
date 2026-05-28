@@ -1,0 +1,88 @@
+@startuml Flight Booking System - Simple Use Case Diagram
+
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+skinparam usecase {
+    BackgroundColor LightBlue
+    BorderColor Black
+}
+
+skinparam actor {
+    BackgroundColor LightYellow
+    BorderColor Black
+}
+
+title Flight Seating Booking System - Use Case Diagram
+
+left to right direction
+
+' Actor Definitions
+actor "Passenger" as Passenger
+actor "Senior" as Senior
+actor "VIP" as VIP
+actor "Admin" as Admin
+
+' Actor inheritance
+Passenger <|-- Senior
+Passenger <|-- VIP
+
+rectangle "Flight Booking System" {
+
+    ' Core Booking Use Cases
+    usecase "Book Solo Seat" as UC1
+    usecase "Book Group Seats" as UC2
+    usecase "Select Seat Preferences" as UC3
+    usecase "Choose Seat Type" as UC4
+    usecase "Auto Seat Assignment" as UC5
+    usecase "Manual Seat Selection" as UC6
+
+    ' Constraint Use Cases
+    usecase "Prevent Single Gaps" as UC7
+    usecase "Validate Group Cohesion" as UC8
+    usecase "Check Age Permissions" as UC9
+
+    ' Special Features
+    usecase "Bypass Gap Constraints" as UC10
+    usecase "Split Group Across Rows" as UC11
+
+    ' Admin Use Cases
+    usecase "Override Broken Seats" as UC12
+    usecase "Bypass All Constraints" as UC13
+
+    ' System Use Cases
+    usecase "View Flight Capacity" as UC14
+    usecase "Reset Flight" as UC15
+
+}
+
+' Passenger connections
+Passenger --> UC1
+Passenger --> UC2
+Passenger --> UC3
+Passenger --> UC4
+Passenger --> UC14
+
+' Senior connections
+Senior --> UC9
+Senior --> UC10
+
+' VIP connections
+VIP --> UC10
+VIP --> UC4
+
+' Admin connections
+Admin --> UC12
+Admin --> UC13
+Admin --> UC15
+
+' Relationships between use cases
+UC1 ..> UC5 : <<include>>
+UC1 ..> UC7 : <<include>>
+UC2 ..> UC8 : <<include>>
+UC6 ..> UC5 : <<extend>>
+UC2 ..> UC11 : <<extend>>
+UC12 ..> UC13 : <<include>>
+UC14 ..> UC4 : <<include>>
+
+@enduml

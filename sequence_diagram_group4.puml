@@ -1,0 +1,171 @@
+@startuml Group Seat Booking (4 People) - Sequence Diagram
+
+skinparam backgroundColor #FEFEFE
+skinparam sequence {
+    ArrowColor Black
+    ActorBackgroundColor LightBlue
+    ActorBorderColor Black
+    ParticipantBackgroundColor LightYellow
+    ParticipantBorderColor Black
+}
+
+skinparam note {
+    BackgroundColor LightGreen
+    BorderColor Black
+}
+
+title Group Booking - 4 Passengers (Spans Aisle)
+
+actor "Group Lead" as Lead
+participant "UI \n(FlightGrid)" as UI
+participant "SeatingEngine" as Engine
+participant "Flight\n(Seats Data)" as Flight
+participant "Seat" as Seat
+
+== Group Initiates Booking ==
+
+Lead -> UI: Open Flight Booking System
+activate UI
+
+UI --> Lead: Show Flight Grid with capacity info
+
+Lead -> UI: Set Group Size: 4
+Lead -> UI: Enter Lead Age: 35
+
+== Group of 4 Processing ==
+
+note right of UI
+  Group of 4:
+  - Size > 3: Can span aisle
+  - Size <= 6: Try to stay in same row
+  - All must sit together (or split if enabled)
+end note
+
+UI -> Engine: assignGroupWithPreference(4 passengers, preferredSeatType)
+activate Engine
+
+alt Allow Split is CHECKED
+    UI -> Engine: assignGroupWithSplit(passengers, seatType)
+else Allow Split is NOT checked
+    Engine -> Engine: Use normal grouping
+end
+
+== Finding Consecutive Seats ==
+
+Engine -> Flight: Loop through each row
+activate Flight
+
+loop For each row in flight
+    Engine -> Flight: getAvailableSeatsInRow(row)
+    Flight --> Engine: Return available seats
+
+    alt Available seats < 4
+        Engine -> Engine: Skip row, check next
+    else Available seats >= 4
+
+        == Group Size > 3: Aisle Constraint ==
+
+        note right of Engine
+          Group 2-3: Must stay on one side (ABC or DEF)
+          Group 4+: CAN span aisle (e.g., B-C-D-E)
+        end note
+
+        Engine -> Engine: findConsecutiveSeatsWithPreference(4)
+
+        loop Check each possible block of 4
+            Engine -> Engine: Get seat block [i to i+4]
+
+            == Adjacency Check (Groups 4+ ==
+
+            note right of Engine
+              For groups 4+:
+              - ignoreAisle = false
+              - B and C are adjacent to aisle
+              - C and D span the aisle ✓ ALLOWED
+            end note
+
+            Engine -> Seat: isAdjacentTo(previousSeat)
+
+            alt All 4 seats are adjacent
+                Engine -> Engine: Found valid block!
+                Engine -> Engine: Return seats
+            else Not consecutive
+                Engine -> Engine: Continue checking
+            end
+        end
+    end
+end
+
+Flight --> Engine: Return [4A, 4B, 4C, 4D] or null
+
+deactivate Flight
+
+alt Consecutive seats FOUND in one row
+
+    note right of Engine
+      Example: Row 4, seats 4A, 4B, 4C, 4D
+      - 4A, 4B, 4C: Left side (ABC)
+      - 4D: Right side start (DEF)
+      - Spans aisle between C and D ✓
+    end note
+
+    loop Book each seat
+        Engine -> Seat: book()
+        Seat -> Seat: status = BOOKED
+        Seat --> Engine: Confirmed
+    end
+
+    Engine --> UI: Return 4 booked seats
+    UI -> Flight: Update capacity for all 4
+
+    UI --> Lead: Display confirmation
+    note right
+      "Booked 4 seats (all together):
+      4A, 4B, 4C, 4D - Total: $400
+      Spanning aisle (C-D) ✓"
+    end note
+
+else Consecutive seats NOT found in one row
+
+    alt Allow Split Across Rows is ENABLED
+        Engine -> Engine: assignGroupWithSplit()
+
+        loop Find seats across multiple rows
+            Engine -> Flight: Find available in each row
+            Engine -> Engine: Collect until 4 seats
+        end
+
+        Engine --> UI: Return split group seats
+
+        UI --> Lead: Display confirmation
+        note right
+          "Booked 4 seats (split across 2 rows):
+          3A, 3B, 5A, 5B - Total: $400
+          (Allow split was enabled)"
+        end note
+
+    else Allow Split is DISABLED
+        Engine --> UI: Return null
+        UI --> Lead: Show error
+        note right
+          "Cannot book 4 seats together.
+          Try enabling 'Allow split across rows'"
+        end note
+    end
+end
+
+== Validation ==
+
+UI -> Engine: validateNoSingleGaps()
+Engine --> UI: Return validation result
+
+alt Group booking created gaps
+    UI --> Lead: Show warning
+else No gaps
+    UI --> Lead: Show success
+end
+
+deactivate Engine
+deactivate UI
+
+@enduml
